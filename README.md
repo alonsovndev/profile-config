@@ -38,11 +38,11 @@ from profileconf import LoadOptions, load
 
 config = load(LoadOptions(config_dir="config"))
 
-config.profile                                   # "local"
-config.get("persistence.postgres.host")          # "localhost"
-config.get_int("persistence.postgres.port")      # 5432
-config.get_bool("cors.allow_credentials")        # False  (not the truthy string "false")
-config.get_list("cors.origins")                  # ["http://localhost:5173", "http://127.0.0.1:5173"]
+config.profile  # "local"
+config.get("persistence.postgres.host")  # "localhost"
+config.get_int("persistence.postgres.port")  # 5432
+config.get_bool("cors.allow_credentials")  # False  (not the truthy string "false")
+config.get_list("cors.origins")  # ["http://localhost:5173", "http://127.0.0.1:5173"]
 config.require("persistence.postgres.password")  # raises MissingKeyError if absent or null
 ```
 
@@ -55,7 +55,8 @@ class Postgres:
     port: int
     password: str
 
-postgres = config.bind(Postgres, prefix="persistence.postgres")   # dataclass or pydantic v2 model
+
+postgres = config.bind(Postgres, prefix="persistence.postgres")  # dataclass or pydantic v2 model
 ```
 
 ## How a profile is chosen
@@ -95,9 +96,9 @@ variables (existing variables are never overridden).
 ```python
 import profileconf
 
-profileconf.configure(LoadOptions(config_dir="config"))   # once, at startup
-profileconf.current().get("app.name")                     # anywhere
-profileconf.current()                                     # loads with default options if never configured
+profileconf.configure(LoadOptions(config_dir="config"))  # once, at startup
+profileconf.current().get("app.name")  # anywhere
+profileconf.current()  # loads with default options if never configured
 ```
 
 In tests, replace the instance instead of writing fakes:
