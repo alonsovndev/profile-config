@@ -1,0 +1,10 @@
+app:
+  name: demo-api
+
+persistence:
+  postgres:
+    port: ${DB_PORT:5432}
+    password: ${DB_PASSWORD}
+
+cors:
+  allow_credentials: ${CORS_ALLOW_CREDENTIALS:false}
