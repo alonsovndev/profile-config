@@ -1,4 +1,4 @@
-"""Spring-style profile configuration: per-profile YAML files, .env support and ${VAR:default} placeholders."""
+"""Lightweight, environment-aware configuration for Python."""
 
 import logging
 from importlib.metadata import PackageNotFoundError, version
