@@ -1,36 +1,18 @@
 # Release and adoption guide
 
 The repository is `profile-config`; the Python distribution and import are
-`profileconf`. The first planned public release is 0.4.0. Confirm the
-distribution name is available in PyPI before creating the release tag.
-
-## One-time setup
-
-1. In GitHub repository Settings → Environments, create an environment named
-   `pypi`. Limit deployments to version tags (pattern `v*`), disallow branches,
-   and configure a required reviewer if available. Protect creation and
-   modification of release tags with a repository ruleset.
-2. Sign in to PyPI with two-factor authentication. For the first release use
-   [pending Trusted Publishers](https://pypi.org/manage/account/publishing/).
-   Configure the fields:
-
-   | Field | Value |
-   | --- | --- |
-   | PyPI project name | `profileconf` |
-   | Owner | `alonsovndev` |
-   | Repository | `profile-config` |
-   | Workflow filename | `publish.yml` |
-   | Environment | `pypi` |
-
-   If the name already belongs to another owner, stop and choose a new
-   distribution name. If you own an existing project, add the publisher on that
-   project's publishing settings instead. Do not configure a long-lived API token.
+`profileconf`. Initial testing uses GitHub Releases, not PyPI. The first
+planned pre-release is `v0.4.0`.
 
 ## Release
 
 1. Merge the release preparation PR and confirm that main CI is green.
-2. Confirm `pyproject.toml` and changelog describe the intended version.
-   Change the changelog's unreleased heading to the actual release date.
+   Do not push a release tag before the GitHub-only workflow is merged.
+2. Confirm `pyproject.toml` and the changelog describe the intended version.
+   Protect creation and modification of version tags (`v*`) with a repository
+   ruleset; enable immutable releases if available. The workflow uses the built-in
+   GitHub token, with contents write access limited to the release job. No PyPI
+   account, OIDC configuration or personal access token is required.
 3. From a clean, current main checkout, explicitly create and push the tag:
 
    ```bash
@@ -40,32 +22,64 @@ distribution name is available in PyPI before creating the release tag.
    git push origin v0.4.0
    ```
 
-4. The Publish workflow checks the tag/version match and main ancestry,
-   runs the full reusable CI, then uploads the same wheel and sdist that
-   passed package smoke tests. Only the publishing job has OIDC permissions.
-   Approve the `pypi` deployment if required.
-5. After successful publication, verify the project and install from PyPI in a
-   clean virtual environment:
+4. The GitHub Release workflow checks the tag/version match and main ancestry,
+   runs the full reusable CI, then creates a GitHub pre-release with generated
+   notes and the exact wheel and source archive that passed installation tests.
+   It attaches a `SHA256SUMS` file and does not mark the release as latest.
+5. Review the workflow result and verify the assets on the
+   [releases page](https://github.com/alonsovndev/profile-config/releases).
+
+   ```text
+   profileconf-0.4.0-py3-none-any.whl
+   profileconf-0.4.0.tar.gz
+   SHA256SUMS
+   ```
+
+   Download all three assets into an empty directory and verify checksums
+   (`sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS`
+   on macOS). The checksum detects mismatched or corrupted files; it is not
+   an independent signature.
+
+6. Install the verified local wheel in a clean virtual environment:
 
    ```bash
    python -m venv .venv-release
    # Activate the environment for your shell first.
-   python -m pip install "profileconf==0.4.0"
+   python -m pip install ./profileconf-0.4.0-py3-none-any.whl
    python -c "from profileconf import __version__; assert __version__ == '0.4.0'"
    ```
 
-   Create a GitHub release with the version's changelog. Update the README
-   installation guidance to prefer PyPI. PyPI distribution filenames cannot
-   be reused; for a broken published release, use a new version and consider
-   yanking the broken one. Never move a published tag.
+   Or install directly by the release asset URL:
+
+   ```bash
+   python -m pip install "https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl"
+   ```
+
+If CI fails, fix the problem before distributing. A failed release upload may
+leave a draft release: inspect it before retrying. The creation command never
+overwrites an existing release. Do not move a distributed tag or replace
+distributed assets; use a new version for fixes.
 
 ## First downstream adoption: template-api-python
 
-After PyPI publication is verified, migrate the template in a separate PR.
-Pin to the tested minor release (e.g. `profileconf>=0.4,<0.5`) and preserve
-its existing public settings API. Keep the application's profile allowlist,
-production dotenv exclusion, AWS Secrets Manager calls and Pydantic models
-in the application. Replace only shared YAML parsing and interpolation with
+After GitHub release assets and installation are verified, migrate the template
+in a separate PR. Pin the release wheel in the application's dependencies:
+
+```toml
+dependencies = [
+    "profileconf @ https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl",
+]
+```
+
+A Git-tag direct reference is an alternative, but a built wheel avoids requiring
+Git and a local build. Lock the resolved dependencies and hashes where practical.
+Direct URL dependencies are intended for applications/internal testing; before
+publishing a downstream package to PyPI, replace them with appropriate
+index-based dependencies.
+
+Preserve the application's existing public settings API, profile allowlist,
+production dotenv exclusion, AWS Secrets Manager calls and Pydantic models.
+Replace only shared YAML parsing and interpolation with
 `load(LoadOptions(config_dir=..., profile=..., base_filename=None,
 load_dotenv=False), environ=resolved_environment)`. The application-owned
 mapping retains dotenv policy and credential precedence without process
@@ -76,3 +90,11 @@ FastAPI startup, PostgreSQL, Alembic and Docker tests before merging. Check
 error contract compatibility, particularly malformed placeholders and
 invalid settings fields, and ensure credentials never appear in diagnostics.
 Do not migrate production applications until template parity is demonstrated.
+
+## Future PyPI publication (deferred)
+
+Compare real-world usability and maintenance cost against existing libraries
+before deciding whether public index distribution adds value. When justified,
+verify the name is available, configure PyPI Trusted Publishing, and add an
+explicitly authorized, CI-gated PyPI workflow. No workflow currently uploads
+to PyPI; GitHub pre-releases do not reserve the distribution name on PyPI.
