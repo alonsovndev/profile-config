@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Optional shared config.yml with recursive profile overlays; lists and scalar values are replaced.
+- Opt-in process environment property overrides via a configurable prefix and double underscores.
+- Disable dotenv loading explicitly for deployed applications.
+- Resolve placeholders after merging and applying property overrides.
+- Align project branding and repository URLs.
+
 ## 0.1.0 (unreleased)
 
 - Per-profile YAML loading (`config_{profile}.yml`) with configurable env var, default profile and filename template.
