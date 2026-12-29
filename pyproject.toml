@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "profileconf"
-version = "0.1.0"
-description = "Spring-style profile configuration for Python: per-profile YAML files, .env support and ${VAR:default} interpolation."
+version = "0.2.0"
+description = "Lightweight, environment-aware configuration for Python."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "alonsovndev" }]
-keywords = ["configuration", "config", "profiles", "yaml", "dotenv", "environment", "spring"]
+keywords = ["configuration", "config", "profiles", "yaml", "dotenv", "environment"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -33,8 +33,8 @@ dependencies = [
 pydantic = ["pydantic>=2"]
 
 [project.urls]
-Homepage = "https://github.com/alonsovndev/python-config-library"
-Issues = "https://github.com/alonsovndev/python-config-library/issues"
+Homepage = "https://github.com/alonsovndev/profile-config"
+Issues = "https://github.com/alonsovndev/profile-config/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/profileconf"]
