@@ -18,7 +18,9 @@ pip install git+https://github.com/alonsovndev/profile-config.git
 pip install -e ".[pydantic]"
 ```
 
-Once published, the distribution name will be `profileconf`.
+Once the first release is published, install it using `pip install profileconf`
+(or `pip install "profileconf[pydantic]"` for optional model binding). See
+[release instructions](docs/releasing.md) for the publishing process.
 
 ## Quick start
 
@@ -185,6 +187,22 @@ from profileconf import Config
 
 test_config = Config.from_dict({"database": {"host": "test-db"}}, profile="test")
 ```
+
+### Isolated environment injection
+
+Pass a mapping to replace the process environment when testing or integrating with
+an application-owned secret provider. Explicit mappings require dotenv loading and
+exporting to be disabled, so ambient variables cannot affect the result.
+
+```python
+config = load(
+    LoadOptions(config_dir="config", load_dotenv=False),
+    environ={"APP_ENV": "prod", "DB_HOST": "database", "DB_PASSWORD": "example-only"},
+)
+```
+
+The mapping is copied, never modified or exported. Mounted secrets and inline
+defaults still work, as do opt-in direct property overrides.
 
 ## Secret handling
 
