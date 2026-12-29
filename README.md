@@ -279,8 +279,27 @@ pip install -e ".[pydantic]" pytest pytest-cov ruff mypy types-PyYAML
 ruff check . && ruff format --check . && mypy src && pytest --cov=profileconf
 ```
 
-See [examples/basic](examples/basic) for a runnable example and [CHANGELOG.md](CHANGELOG.md)
-for changes.
+### Deployment examples
+
+- [Basic Python application](examples/basic): profile overlays and typed getters.
+- [FastAPI, Docker Compose and Kubernetes](examples/fastapi): startup validation,
+  local dotenv, injected environment variables and mounted secret files.
+
+### Compatibility and package checks
+
+CI targets Python 3.10–3.14 on Linux and Python 3.12 on macOS and Windows,
+with a 95% statement coverage floor. The library does not require FastAPI or Pydantic
+unless you opt into Pydantic model binding. FastAPI example dependencies are separate.
+The CI also builds the wheel and source distribution, checks metadata, and tests
+clean installs without Pydantic before publication.
+
+```bash
+pip install build twine
+python -m build
+twine check --strict dist/*
+```
+
+See [CHANGELOG.md](CHANGELOG.md) for changes.
 
 ## License
 
