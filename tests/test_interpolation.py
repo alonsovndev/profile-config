@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from profileconf.errors import MissingVariableError
+from profileconf.errors import ConfigParseError, MissingVariableError
 from profileconf.interpolation import interpolate
 
 
@@ -52,3 +52,21 @@ def test_input_tree_is_not_mutated() -> None:
     tree = {"a": ["${X:1}"]}
     resolve(tree)
     assert tree == {"a": ["${X:1}"]}
+
+
+@pytest.mark.parametrize(
+    "expression", ["${BROKEN", "${}", "${:default}", "ok-${X:yes}-${BROKEN", "${A${B}}", "${A:${B}}"]
+)
+def test_strict_rejects_malformed_or_nested_placeholders(expression: str) -> None:
+    with pytest.raises(ConfigParseError, match="config key 'value'") as error:
+        resolve({"value": expression})
+    assert expression not in str(error.value)
+
+
+def test_strict_checks_source_not_inserted_values() -> None:
+    assert resolve("${VAR}", {"VAR": "literal-${BROKEN"}) == "literal-${BROKEN"
+    assert resolve("$${BROKEN") == "${BROKEN"
+
+
+def test_non_strict_keeps_unmatched_placeholder_text_literal() -> None:
+    assert resolve("${BROKEN", strict=False) == "${BROKEN"
