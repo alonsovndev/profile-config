@@ -24,3 +24,7 @@ class ConfigTypeError(ProfileconfError, ValueError):
 
 class ConfigParseError(ProfileconfError):
     """The configuration file is not valid YAML or not a mapping at the top level."""
+
+
+class SecretSourceError(ProfileconfError):
+    """A configured mounted-secret source cannot be safely read."""
