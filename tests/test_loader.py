@@ -180,3 +180,115 @@ def test_non_mapping_root_raises_parse_error(config_dir: Path) -> None:
 def test_blank_profile_everywhere_raises_clear_error(config_dir: Path) -> None:
     with pytest.raises(ProfileNotFoundError, match="No profile"):
         load(options(config_dir, default_profile=" "))
+
+
+def test_base_profile_merge_resolves_only_effective_values(config_dir: Path) -> None:
+    write(
+        config_dir,
+        "config.yml",
+        "app: {name: demo, debug: false}\ndb: {host: '${UNUSED}', port: 5432}\n"
+        "origins: [one, two]\nnullable: inherited\nreplace: {nested: 1}\n",
+    )
+    write(
+        config_dir,
+        "config_dev.yml",
+        "app: {debug: true}\ndb: {host: localhost}\norigins: [three]\nnullable: null\nreplace: scalar\n",
+    )
+    loaded = load(options(config_dir))
+    assert loaded.as_dict() == {
+        "app": {"name": "demo", "debug": True},
+        "db": {"host": "localhost", "port": 5432},
+        "origins": ["three"],
+        "nullable": None,
+        "replace": "scalar",
+    }
+
+
+def test_custom_base_filename_and_opt_out(config_dir: Path) -> None:
+    write(config_dir, "shared.yaml", "inherited: true\n")
+    write(config_dir, "config_dev.yml", "own: true\n")
+    assert load(options(config_dir, base_filename="shared.yaml")).get_bool("inherited") is True
+    assert load(options(config_dir, base_filename=None)).as_dict() == {"own": True}
+
+
+def test_base_does_not_hide_unknown_profile(config_dir: Path) -> None:
+    write(config_dir, "config.yml", "base: true\n")
+    with pytest.raises(ProfileNotFoundError, match="qa"):
+        load(options(config_dir, profile="qa"))
+
+
+def test_invalid_base_yaml_raises(config_dir: Path) -> None:
+    write(config_dir, "config.yml", "- a\n- b\n")
+    write(config_dir, "config_dev.yml", "own: true\n")
+    with pytest.raises(ConfigParseError, match=r"config\.yml"):
+        load(options(config_dir))
+
+
+def test_env_property_overrides_are_opt_in(config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write(config_dir, "config_dev.yml", "database: {host: localhost}\n")
+    monkeypatch.setenv("DEMO__DATABASE__HOST", "other")
+    assert load(options(config_dir)).get("database.host") == "localhost"
+    assert load(options(config_dir, env_prefix="DEMO")).get("database.host") == "other"
+
+
+def test_override_precedence_and_literal_value(
+    config_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    write(config_dir, "config.yml", "database: {port: 5432, password: '${MISSING_PASSWORD}'}\n")
+    write(config_dir, "config_dev.yml", "database: {port: '${DB_PORT:5433}'}\n")
+    env_file = write(tmp_path, ".env", "DB_PORT=5434\nDEMO__DATABASE__PORT=5435\n")
+    monkeypatch.setenv("DB_PORT", "5436")
+    monkeypatch.setenv("DEMO__DATABASE__PORT", "5437")
+    monkeypatch.setenv("DEMO__DATABASE__PASSWORD", "${NOT_A_VARIABLE}")
+    config = load(options(config_dir, env_prefix="demo", env_file=env_file))
+    assert config.get_int("database.port") == 5437
+    assert config.require("database.password") == "${NOT_A_VARIABLE}"
+
+
+def test_dotenv_property_override_is_not_used(config_dir: Path, tmp_path: Path) -> None:
+    write(config_dir, "config_dev.yml", "host: localhost\n")
+    env_file = write(tmp_path, ".env", "DEMO__HOST=ignored\n")
+    assert load(options(config_dir, env_prefix="DEMO", env_file=env_file)).get("host") == "localhost"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "DEMO__MISSING",
+        "DEMO__DB__UNDEFINED",
+        "DEMO__DB__HOST__CHILD",
+        "DEMO__DB",
+        "DEMO__LIST",
+        "DEMO__DB____HOST",
+        "DEMO__DB__HOST}",
+    ],
+)
+def test_invalid_env_override_fails_without_value(config_dir: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    write(config_dir, "config_dev.yml", "db: {host: localhost}\nlist: [one]\n")
+    monkeypatch.setenv(name, "sensitive-probe")
+    with pytest.raises(ConfigParseError, match="Invalid environment override") as exc:
+        load(options(config_dir, env_prefix="DEMO"))
+    assert "sensitive-probe" not in str(exc.value)
+
+
+def test_ambiguous_override_fails(config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write(config_dir, "config_dev.yml", "host: one\nHOST: two\n")
+    monkeypatch.setenv("DEMO__HOST", "other")
+    with pytest.raises(ConfigParseError, match="ambiguous"):
+        load(options(config_dir, env_prefix="DEMO"))
+
+
+@pytest.mark.parametrize("prefix", ["", "APP__", "APP_", "APP-NAME"])
+def test_invalid_env_prefix(prefix: str) -> None:
+    with pytest.raises(ValueError, match="env_prefix"):
+        LoadOptions(env_prefix=prefix)
+
+
+def test_disable_dotenv(config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write(config_dir, "config_dev.yml", "value: ${PROBE:default}\n")
+    env_file = write(tmp_path, ".env", "APP_ENV=local\nPROBE=dotenv\n")
+    monkeypatch.delenv("PROBE", raising=False)
+    config = load(options(config_dir, env_file=env_file, load_dotenv=False, export_env=True))
+    assert config.profile == "dev"
+    assert config.get("value") == "default"
+    assert "PROBE" not in os.environ
