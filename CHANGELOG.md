@@ -2,7 +2,7 @@
 
 ## 0.4.0 (unreleased)
 
-- Gate tag-triggered PyPI publishing on the complete CI suite and publish the exact verified distributions.
+- Gate version-tag GitHub pre-releases on the complete CI suite, publishing verified wheel/source distributions and SHA-256 checksums. Defer PyPI publishing.
 - Support isolated explicit environment mappings for deterministic tests and application-managed secret providers.
 
 - Expand CI to Python 3.10–3.14 on Linux and Python 3.12 on macOS and Windows; enforce a coverage floor.
