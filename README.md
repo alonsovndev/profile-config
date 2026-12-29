@@ -10,17 +10,30 @@ profile at startup, and inject environment-specific values without changing appl
 
 ## Install
 
-Python 3.10+. Not yet published to PyPI.
+Python 3.10+. ProfileConf is initially distributed through
+[GitHub Releases](https://github.com/alonsovndev/profile-config/releases),
+not PyPI. The distribution and import name is `profileconf`.
+
+After the planned `v0.4.0` pre-release is available, install the verified wheel
+directly (recommended):
 
 ```bash
-pip install git+https://github.com/alonsovndev/profile-config.git
-# Optional Pydantic support (from a checkout):
-pip install -e ".[pydantic]"
+python -m pip install "https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl"
+# Optional Pydantic support:
+python -m pip install "profileconf[pydantic] @ https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl"
 ```
 
-Once the first release is published, install it using `pip install profileconf`
-(or `pip install "profileconf[pydantic]"` for optional model binding). See
-[release instructions](docs/releasing.md) for the publishing process.
+Alternatively, install from the version tag (requires Git), or from main for
+development before the first release:
+
+```bash
+python -m pip install git+https://github.com/alonsovndev/profile-config.git@v0.4.0
+python -m pip install git+https://github.com/alonsovndev/profile-config.git@main
+```
+
+See the [release guide](docs/releasing.md) for checksums and versioned dependency
+examples. Do not install by bare distribution name from PyPI while this project
+is unpublished there.
 
 ## Quick start
 
