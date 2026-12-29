@@ -1,8 +1,7 @@
 # Release and adoption guide
 
 The repository is `profile-config`; the Python distribution and import are
-`profileconf`. Initial testing uses GitHub Releases, not PyPI. The first
-planned pre-release is `v0.4.0`.
+`profileconf`. Initial testing uses GitHub Releases, not PyPI. The first pre-release is `v0.4.0`; the next patch release is planned as `v0.4.1`.
 
 ## Release
 
@@ -18,8 +17,8 @@ planned pre-release is `v0.4.0`.
    ```bash
    git switch main
    git pull --ff-only
-   git tag -a v0.4.0 -m "ProfileConf 0.4.0"
-   git push origin v0.4.0
+   git tag -a v0.4.1 -m "ProfileConf 0.4.1"
+   git push origin v0.4.1
    ```
 
 4. The GitHub Release workflow checks the tag/version match and main ancestry,
@@ -30,8 +29,8 @@ planned pre-release is `v0.4.0`.
    [releases page](https://github.com/alonsovndev/profile-config/releases).
 
    ```text
-   profileconf-0.4.0-py3-none-any.whl
-   profileconf-0.4.0.tar.gz
+   profileconf-0.4.1-py3-none-any.whl
+   profileconf-0.4.1.tar.gz
    SHA256SUMS
    ```
 
@@ -45,14 +44,14 @@ planned pre-release is `v0.4.0`.
    ```bash
    python -m venv .venv-release
    # Activate the environment for your shell first.
-   python -m pip install ./profileconf-0.4.0-py3-none-any.whl
-   python -c "from profileconf import __version__; assert __version__ == '0.4.0'"
+   python -m pip install ./profileconf-0.4.1-py3-none-any.whl
+   python -c "from profileconf import __version__; assert __version__ == '0.4.1'"
    ```
 
    Or install directly by the release asset URL:
 
    ```bash
-   python -m pip install "https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl"
+   python -m pip install "https://github.com/alonsovndev/profile-config/releases/download/v0.4.1/profileconf-0.4.1-py3-none-any.whl"
    ```
 
 If CI fails, fix the problem before distributing. A failed release upload may
@@ -62,12 +61,12 @@ distributed assets; use a new version for fixes.
 
 ## First downstream adoption: template-api-python
 
-After GitHub release assets and installation are verified, migrate the template
+After the v0.4.1 GitHub release assets and installation are verified, migrate the template
 in a separate PR. Pin the release wheel in the application's dependencies:
 
 ```toml
 dependencies = [
-    "profileconf @ https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl",
+    "profileconf @ https://github.com/alonsovndev/profile-config/releases/download/v0.4.1/profileconf-0.4.1-py3-none-any.whl",
 ]
 ```
 
@@ -81,7 +80,7 @@ Preserve the application's existing public settings API, profile allowlist,
 production dotenv exclusion, AWS Secrets Manager calls and Pydantic models.
 Replace only shared YAML parsing and interpolation with
 `load(LoadOptions(config_dir=..., profile=..., base_filename=None,
-load_dotenv=False), environ=resolved_environment)`. The application-owned
+load_dotenv=False, allow_empty_yaml=False), environ=resolved_environment)`. The application-owned
 mapping retains dotenv policy and credential precedence without process
 environment mutation.
 

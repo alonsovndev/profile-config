@@ -35,6 +35,7 @@ class LoadOptions:
     Optional base YAML is merged before resolving placeholders. Set base_filename=None to
     disable it. With env_prefix="APP", process variables named APP__SECTION__KEY can
     override existing scalar properties. Dotenv reading can be disabled for deployments.
+    Set allow_empty_yaml=False to reject empty/null profile and base documents.
     """
 
     config_dir: Path | str | None = None
@@ -51,6 +52,7 @@ class LoadOptions:
     secrets_dir: Path | str | None = None
     required_keys: tuple[str, ...] = ()
     secret_keys: tuple[str, ...] = ()
+    allow_empty_yaml: bool = True
 
     def __post_init__(self) -> None:
         if _PROFILE_PLACEHOLDER not in self.filename_template:
@@ -89,11 +91,11 @@ def load(options: LoadOptions | None = None, *, environ: Mapping[str, str] | Non
     profile = _resolve_profile(options, dotenv_variables, process_variables)
     config_path = _config_path(config_dir, profile, options.filename_template)
 
-    raw_tree = _read_yaml(config_path)
+    raw_tree = _read_yaml(config_path, allow_empty=options.allow_empty_yaml)
     if options.base_filename is not None:
         base_path = config_dir / options.base_filename
         if base_path != config_path and base_path.exists():
-            raw_tree = _merge(_read_yaml(base_path), raw_tree)
+            raw_tree = _merge(_read_yaml(base_path, allow_empty=options.allow_empty_yaml), raw_tree)
 
     if options.env_prefix is not None:
         _apply_env_overrides(raw_tree, process_variables, options.env_prefix)
@@ -197,7 +199,7 @@ def _available_profiles(config_dir: Path, filename_template: str) -> list[str]:
     return sorted(match.group("profile") for match in matches if match)
 
 
-def _read_yaml(path: Path) -> dict[str, Any]:
+def _read_yaml(path: Path, *, allow_empty: bool = True) -> dict[str, Any]:
     try:
         with path.open(encoding="utf-8") as stream:
             tree = yaml.load(stream, Loader=_ConfigLoader)  # noqa: S506 - _ConfigLoader extends SafeLoader
@@ -208,6 +210,8 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     except (OSError, UnicodeError):
         raise ConfigParseError(f"Cannot read YAML in {path}") from None
     if tree is None:
+        if not allow_empty:
+            raise ConfigParseError(f"{path} must contain a YAML mapping, not an empty or null document")
         return {}
     if not isinstance(tree, dict):
         raise ConfigParseError(f"{path} must contain a mapping at the top level, got {type(tree).__name__}")

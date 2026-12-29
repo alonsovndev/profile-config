@@ -14,8 +14,7 @@ Python 3.10+. ProfileConf is initially distributed through
 [GitHub Releases](https://github.com/alonsovndev/profile-config/releases),
 not PyPI. The distribution and import name is `profileconf`.
 
-After the planned `v0.4.0` pre-release is available, install the verified wheel
-directly (recommended):
+Install the verified `v0.4.0` pre-release wheel directly (recommended):
 
 ```bash
 python -m pip install "https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl"
@@ -116,7 +115,9 @@ to local, dev, and prod, but cannot contain path traversal segments.
 4. Placeholder interpolation, then application-level typed access or model validation.
 
 Mappings merge recursively. Lists, scalars and explicit null values replace inherited
-values. Missing keys inherit the base value. Interpolation takes place only after the
+values. Missing keys inherit the base value. Empty or null YAML documents are treated as empty mappings by
+default; set `allow_empty_yaml=False` to reject them (explicit `{}` remains valid).
+Interpolation takes place only after the
 effective configuration is assembled, so overwritten placeholders need not be defined.
 
 Set `base_filename="shared.yaml"` to customize the optional base file or
@@ -157,6 +158,9 @@ no direct property overrides are applied.
 Placeholder precedence: **process environment > mounted secret file > .env > inline default**.
 An explicitly empty variable counts as set. With `strict=False`, an unresolved whole-value
 placeholder becomes `None`; embedded unresolved placeholders become empty strings.
+In strict mode, malformed openings (such as `${BROKEN`) and nested substitutions
+raise `ConfigParseError`. Use `$${` to escape a literal opening. Injected values
+are not interpolated a second time.
 
 Dotenv files are read without modifying `os.environ`. Set `export_env=True` only when
 another component needs those variables exported (existing variables are not overwritten,

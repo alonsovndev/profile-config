@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.1 (unreleased)
+
+- Reject malformed and nested placeholder expressions in strict mode without exposing raw values; retain the literal escape and do not reinterpret injected values.
+- Add opt-in `allow_empty_yaml=False` to reject null or empty YAML documents for application startup validation, while preserving existing behavior by default.
+
+## 0.4.0 (2026-12-29)
 
 - Gate version-tag GitHub pre-releases on the complete CI suite, publishing verified wheel/source distributions and SHA-256 checksums. Defer PyPI publishing.
 - Support isolated explicit environment mappings for deterministic tests and application-managed secret providers.
