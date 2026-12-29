@@ -12,7 +12,8 @@ from dotenv import dotenv_values
 
 from profileconf.config import Config
 from profileconf.errors import ConfigParseError, ProfileNotFoundError
-from profileconf.interpolation import interpolate
+from profileconf.interpolation import interpolate, referenced_variables
+from profileconf.secrets import read_secrets
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -30,7 +31,7 @@ class LoadOptions:
 
     Profile precedence: ``profile`` argument, process env var ``profile_env_var``, the same
     variable in the ``.env`` file, then ``default_profile``. Placeholder values come from the
-    process environment first, then the ``.env`` file, then the inline default.
+    process environment first, then mounted secret files, the ``.env`` file, then the inline default.
     Optional base YAML is merged before resolving placeholders. Set base_filename=None to
     disable it. With env_prefix="APP", process variables named APP__SECTION__KEY can
     override existing scalar properties. Dotenv reading can be disabled for deployments.
@@ -47,6 +48,9 @@ class LoadOptions:
     base_filename: str | None = "config.yml"
     env_prefix: str | None = None
     load_dotenv: bool = True
+    secrets_dir: Path | str | None = None
+    required_keys: tuple[str, ...] = ()
+    secret_keys: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if _PROFILE_PLACEHOLDER not in self.filename_template:
@@ -88,15 +92,24 @@ def load(options: LoadOptions | None = None) -> Config:
     if options.env_prefix is not None:
         _apply_env_overrides(raw_tree, process_variables, options.env_prefix)
 
-    variables = {**dotenv_variables, **process_variables}
-    resolved_tree = interpolate(raw_tree, variables, options.strict)
+    secrets = (
+        read_secrets(Path(options.secrets_dir), referenced_variables(raw_tree) - process_variables.keys())
+        if options.secrets_dir is not None
+        else {}
+    )
+    variables = {**dotenv_variables, **secrets, **process_variables}
+    secret_keys = set(options.secret_keys)
+    resolved_tree = interpolate(raw_tree, variables, options.strict, redacted_paths=secret_keys)
+    config = Config(resolved_tree, profile, secret_keys=secret_keys)
+    config.validate_required(*options.required_keys)
 
     if options.export_env:
         for name, value in dotenv_variables.items():
-            os.environ.setdefault(name, value)
+            if name not in secrets:
+                os.environ.setdefault(name, value)
 
     logger.debug("Loaded profile '%s' from %s", profile, config_path)
-    return Config(resolved_tree, profile)
+    return config
 
 
 def _merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
@@ -136,7 +149,10 @@ def _apply_env_overrides(tree: dict[str, Any], variables: Mapping[str, str], pre
 def _read_dotenv(env_file: Path) -> dict[str, str]:
     if not env_file.is_file():
         return {}
-    return {name: value for name, value in dotenv_values(env_file).items() if value is not None}
+    try:
+        return {name: value for name, value in dotenv_values(env_file).items() if value is not None}
+    except (OSError, UnicodeError):
+        raise ConfigParseError(f"Cannot read dotenv file {env_file}") from None
 
 
 def _resolve_profile(
@@ -180,7 +196,11 @@ def _read_yaml(path: Path) -> dict[str, Any]:
         with path.open(encoding="utf-8") as stream:
             tree = yaml.load(stream, Loader=_ConfigLoader)  # noqa: S506 - _ConfigLoader extends SafeLoader
     except yaml.YAMLError as error:
-        raise ConfigParseError(f"Invalid YAML in {path}: {error}") from error
+        mark = getattr(error, "problem_mark", None)
+        location = f" (line {mark.line + 1}, column {mark.column + 1})" if mark is not None else ""
+        raise ConfigParseError(f"Invalid YAML in {path}{location}") from None
+    except (OSError, UnicodeError):
+        raise ConfigParseError(f"Cannot read YAML in {path}") from None
     if tree is None:
         return {}
     if not isinstance(tree, dict):
