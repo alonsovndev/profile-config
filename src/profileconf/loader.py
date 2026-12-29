@@ -31,6 +31,9 @@ class LoadOptions:
     Profile precedence: ``profile`` argument, process env var ``profile_env_var``, the same
     variable in the ``.env`` file, then ``default_profile``. Placeholder values come from the
     process environment first, then the ``.env`` file, then the inline default.
+    Optional base YAML is merged before resolving placeholders. Set base_filename=None to
+    disable it. With env_prefix="APP", process variables named APP__SECTION__KEY can
+    override existing scalar properties. Dotenv reading can be disabled for deployments.
     """
 
     config_dir: Path | str | None = None
@@ -41,10 +44,15 @@ class LoadOptions:
     filename_template: str = "config_{profile}.yml"
     strict: bool = True
     export_env: bool = False
+    base_filename: str | None = "config.yml"
+    env_prefix: str | None = None
+    load_dotenv: bool = True
 
     def __post_init__(self) -> None:
         if _PROFILE_PLACEHOLDER not in self.filename_template:
             raise ValueError(f"filename_template must contain '{_PROFILE_PLACEHOLDER}': {self.filename_template!r}")
+        if self.env_prefix is not None and not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*", self.env_prefix):
+            raise ValueError("env_prefix must be an environment variable prefix without a trailing separator")
 
 
 class _ConfigLoader(yaml.SafeLoader):
@@ -61,17 +69,26 @@ _ConfigLoader.add_constructor("!ENV", _construct_env_scalar)
 
 
 def load(options: LoadOptions | None = None) -> Config:
-    """Resolve the profile, read its YAML file, interpolate placeholders and return a Config."""
+    """Resolve the profile, merge YAML, apply overrides and resolve placeholders."""
     options = options or LoadOptions()
     config_dir = Path(options.config_dir) if options.config_dir is not None else Path.cwd()
     env_file = Path(options.env_file) if options.env_file is not None else Path.cwd() / ".env"
 
-    dotenv_variables = _read_dotenv(env_file)
-    profile = _resolve_profile(options, dotenv_variables)
+    process_variables = dict(os.environ)
+    dotenv_variables = _read_dotenv(env_file) if options.load_dotenv else {}
+    profile = _resolve_profile(options, dotenv_variables, process_variables)
     config_path = _config_path(config_dir, profile, options.filename_template)
 
     raw_tree = _read_yaml(config_path)
-    variables = {**dotenv_variables, **os.environ}
+    if options.base_filename is not None:
+        base_path = config_dir / options.base_filename
+        if base_path != config_path and base_path.exists():
+            raw_tree = _merge(_read_yaml(base_path), raw_tree)
+
+    if options.env_prefix is not None:
+        _apply_env_overrides(raw_tree, process_variables, options.env_prefix)
+
+    variables = {**dotenv_variables, **process_variables}
     resolved_tree = interpolate(raw_tree, variables, options.strict)
 
     if options.export_env:
@@ -82,16 +99,52 @@ def load(options: LoadOptions | None = None) -> Config:
     return Config(resolved_tree, profile)
 
 
+def _merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    """Merge mappings recursively; all other overlay values replace the base."""
+    result = dict(base)
+    for key, value in overlay.items():
+        previous = result.get(key)
+        result[key] = _merge(previous, value) if isinstance(previous, dict) and isinstance(value, dict) else value
+    return result
+
+
+def _apply_env_overrides(tree: dict[str, Any], variables: Mapping[str, str], prefix: str) -> None:
+    """Map opted-in process variables to existing scalar YAML paths."""
+    namespace = prefix.upper() + "__"
+    for name in sorted(variables):
+        if not name.startswith(namespace):
+            continue
+        segments = name[len(namespace) :].split("__")
+        node: Any = tree
+        for index, segment in enumerate(segments):
+            if not re.fullmatch(r"[A-Z0-9_]+", segment) or not isinstance(node, dict):
+                raise ConfigParseError(f"Invalid environment override '{name}': expected an existing scalar path")
+            matches = [key for key in node if isinstance(key, str) and key.upper() == segment]
+            if len(matches) != 1:
+                raise ConfigParseError(f"Invalid environment override '{name}': missing or ambiguous key")
+            key = matches[0]
+            if index == len(segments) - 1:
+                if isinstance(node[key], (dict, list)):
+                    raise ConfigParseError(f"Invalid environment override '{name}': expected a scalar value")
+                # The interpolator substitutes the process value literally, even if it contains
+                # placeholder syntax. Replacing the YAML expression first avoids resolving unused defaults.
+                node[key] = "${" + name + "}"
+            else:
+                node = node[key]
+
+
 def _read_dotenv(env_file: Path) -> dict[str, str]:
     if not env_file.is_file():
         return {}
     return {name: value for name, value in dotenv_values(env_file).items() if value is not None}
 
 
-def _resolve_profile(options: LoadOptions, dotenv_variables: Mapping[str, str]) -> str:
+def _resolve_profile(
+    options: LoadOptions, dotenv_variables: Mapping[str, str], process_variables: Mapping[str, str]
+) -> str:
     candidates = (
         options.profile,
-        os.environ.get(options.profile_env_var),
+        process_variables.get(options.profile_env_var),
         dotenv_variables.get(options.profile_env_var),
         options.default_profile,
     )
