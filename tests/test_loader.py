@@ -292,3 +292,41 @@ def test_disable_dotenv(config_dir: Path, tmp_path: Path, monkeypatch: pytest.Mo
     assert config.profile == "dev"
     assert config.get("value") == "default"
     assert "PROBE" not in os.environ
+
+
+def test_explicit_environment_isolated_from_process_and_used_for_overrides(
+    config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(config_dir, "config_prod.yml", "name: ${APP_NAME:default}\nport: 5432\nambient: ${AMBIENT:fallback}\n")
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("AMBIENT", "do-not-read")
+    monkeypatch.setenv("APP__PORT", "9999")
+    monkeypatch.setenv("APP_NAME", "process")
+    supplied = {"APP_ENV": "prod", "APP_NAME": "injected", "APP__PORT": "5433"}
+    before = dict(os.environ)
+    config = load(options(config_dir, load_dotenv=False, env_prefix="APP"), environ=supplied)
+    assert config.profile == "prod"
+    assert config.get("name") == "injected"
+    assert config.get_int("port") == 5433
+    assert config.get("ambient") == "fallback"
+    assert dict(os.environ) == before
+    assert supplied == {"APP_ENV": "prod", "APP_NAME": "injected", "APP__PORT": "5433"}
+
+
+def test_empty_explicit_environment_does_not_fall_back_to_process(
+    config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(config_dir, "config_dev.yml", "name: ${APP_NAME:default}\n")
+    monkeypatch.setenv("APP_ENV", "prod")
+    monkeypatch.setenv("APP_NAME", "process")
+    config = load(options(config_dir, load_dotenv=False), environ={})
+    assert config.profile == "dev"
+    assert config.get("name") == "default"
+
+
+@pytest.mark.parametrize("load_dotenv,export_env", [(True, False), (False, True), (True, True)])
+def test_explicit_environment_rejects_ambient_dotenv_or_export(
+    config_dir: Path, load_dotenv: bool, export_env: bool
+) -> None:
+    with pytest.raises(ValueError, match="explicit environ"):
+        load(options(config_dir, load_dotenv=load_dotenv, export_env=export_env), environ={})
