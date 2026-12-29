@@ -13,3 +13,6 @@ htmlcov/
 .env
 !.env.example
 .DS_Store
+.env.*
+!.env.example
+examples/fastapi/secrets/

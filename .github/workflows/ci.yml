@@ -22,15 +22,66 @@ jobs:
       - run: mypy src
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[pydantic]" pytest pytest-cov
-      - run: pytest --cov=profileconf --cov-report=term-missing
+      - run: python -m pytest --cov=profileconf --cov-report=term-missing --cov-fail-under=95
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build twine
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: Smoke test wheel and sdist without optional dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for artifact in dist/*.whl dist/*.tar.gz; do
+            venv_dir=$(mktemp -d)
+            python -m venv "$venv_dir"
+            "$venv_dir/bin/python" -m pip install "$artifact"
+            "$venv_dir/bin/python" -I tests/smoke_install.py
+            rm -rf "$venv_dir"
+          done
+
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[pydantic]" -r examples/fastapi/requirements.txt pytest "httpx>=0.27,<1"
+      - run: python -m pytest examples/fastapi/tests -q
+      - name: Validate Compose and smoke test container
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p examples/fastapi/secrets
+          printf '%s' 'disposable-ci-placeholder' > examples/fastapi/secrets/DB_PASSWORD
+          chmod 0444 examples/fastapi/secrets/DB_PASSWORD
+          docker compose -f examples/fastapi/compose.yml config --quiet
+          docker compose -f examples/fastapi/compose.yml up --build --wait --wait-timeout 90
+          curl --fail --silent --show-error http://127.0.0.1:8080/health
+      - name: Clean up example containers
+        if: always()
+        run: docker compose -f examples/fastapi/compose.yml down --volumes

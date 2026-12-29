@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: profileconf-example
+data:
+  APP_ENV: prod
+  APP_SECRETS_DIR: /run/secrets
+  DB_HOST: example-db
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profileconf-example
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: profileconf-example
+  template:
+    metadata:
+      labels:
+        app: profileconf-example
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: api
+          image: profileconf-example:local
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: profileconf-example
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: profileconf-example-secret
+            items:
+              - key: DB_PASSWORD
+                path: DB_PASSWORD
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: profileconf-example
+spec:
+  selector:
+    app: profileconf-example
+  ports:
+    - port: 8080
+      targetPort: http

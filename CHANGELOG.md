@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Expand CI to Python 3.10–3.14 on Linux and Python 3.12 on macOS and Windows; enforce a coverage floor.
+- Validate wheel and source distribution metadata and clean installs without the optional Pydantic dependency.
+- Add a tested FastAPI example demonstrating local dotenv, startup validation, Docker Compose and Kubernetes-mounted secrets.
+- Harden development secret-file ignores and document deployment, testing and compatibility.
+
 ## 0.3.0 (unreleased)
 
 - Optional mounted secret files, with process environment > secret file > dotenv > inline default precedence.
