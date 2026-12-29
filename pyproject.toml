@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "profileconf"
-version = "0.3.0"
+version = "0.4.0"
 description = "Lightweight, environment-aware configuration for Python."
 readme = "README.md"
 license = "MIT"
@@ -21,6 +21,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Typing :: Typed",
 ]
@@ -35,6 +36,9 @@ pydantic = ["pydantic>=2"]
 [project.urls]
 Homepage = "https://github.com/alonsovndev/profile-config"
 Issues = "https://github.com/alonsovndev/profile-config/issues"
+Repository = "https://github.com/alonsovndev/profile-config"
+Changelog = "https://github.com/alonsovndev/profile-config/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/alonsovndev/profile-config#readme"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/profileconf"]
@@ -57,6 +61,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "ARG001"]
 "examples/**" = ["T201"]
+"examples/**/tests/**" = ["S101", "S105", "S106", "ARG001"]
 
 [tool.mypy]
 strict = true
