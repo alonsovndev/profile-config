@@ -6,28 +6,50 @@ from typing import TYPE_CHECKING, Any
 from profileconf.errors import MissingVariableError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
 _PLACEHOLDER = re.compile(r"\$\$\{|\$\{(?P<name>[^}:]+)(?::(?P<default>[^}]*))?\}")
 _ESCAPED_OPENING = "$${"
 
 
-def interpolate(tree: Any, variables: Mapping[str, str], strict: bool) -> Any:
+def interpolate(
+    tree: Any, variables: Mapping[str, str], strict: bool, *, redacted_paths: set[str] | None = None
+) -> Any:
     """Return a copy of ``tree`` with ``${VAR}`` / ``${VAR:default}`` placeholders in strings resolved.
 
     ``$${`` is an escape that yields a literal ``${``. A value that is exactly one placeholder with
     no value and no default becomes ``None`` when ``strict`` is false; otherwise it raises.
     """
-    return _resolve(tree, variables, strict, path="")
+    return _resolve(tree, variables, strict, path="", redacted_paths=redacted_paths)
 
 
-def _resolve(node: Any, variables: Mapping[str, str], strict: bool, path: str) -> Any:
+def referenced_variables(node: Any) -> set[str]:
+    """Collect effective placeholder names, ignoring escaped literal openings."""
+    children: Iterable[Any]
     if isinstance(node, dict):
-        return {key: _resolve(value, variables, strict, _join(path, str(key))) for key, value in node.items()}
+        children = node.values()
+    elif isinstance(node, list):
+        children = node
+    elif isinstance(node, str):
+        return {match.group("name") for match in _PLACEHOLDER.finditer(node) if match.group("name") is not None}
+    else:
+        return set()
+    return {name for child in children for name in referenced_variables(child)}
+
+
+def _resolve(node: Any, variables: Mapping[str, str], strict: bool, path: str, redacted_paths: set[str] | None) -> Any:
+    if isinstance(node, dict):
+        return {
+            key: _resolve(value, variables, strict, _join(path, str(key)), redacted_paths)
+            for key, value in node.items()
+        }
     if isinstance(node, list):
-        return [_resolve(item, variables, strict, _join(path, str(index))) for index, item in enumerate(node)]
+        return [
+            _resolve(item, variables, strict, _join(path, str(index)), redacted_paths)
+            for index, item in enumerate(node)
+        ]
     if isinstance(node, str):
-        return _resolve_string(node, variables, strict, path)
+        return _resolve_string(node, variables, strict, path, redacted_paths)
     return node
 
 
@@ -35,13 +57,17 @@ def _join(path: str, segment: str) -> str:
     return f"{path}.{segment}" if path else segment
 
 
-def _resolve_string(text: str, variables: Mapping[str, str], strict: bool, path: str) -> str | None:
+def _resolve_string(
+    text: str, variables: Mapping[str, str], strict: bool, path: str, redacted_paths: set[str] | None
+) -> str | None:
     unset_names: list[str] = []
 
     def substitute(match: re.Match[str]) -> str:
         if match.group(0) == _ESCAPED_OPENING:
             return "${"
         name = match.group("name")
+        if redacted_paths is not None:
+            redacted_paths.add(path)
         if name in variables:
             return variables[name]
         default = match.group("default")

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- Optional mounted secret files, with process environment > secret file > dotenv > inline default precedence.
+- Validate required non-blank values at startup; false and zero are valid.
+- Add redacted configuration exports and configurable sensitive paths. Mask interpolated values conservatively.
+- Sanitize configuration parsing, conversion and model-binding diagnostics; validation failures now surface as ConfigTypeError.
+- Fix nested list access to return independent copies.
+
 ## 0.2.0 (unreleased)
 
 - Optional shared config.yml with recursive profile overlays; lists and scalar values are replaced.

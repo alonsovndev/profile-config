@@ -226,3 +226,44 @@ def test_bind_dataclass_unknown_key_raises_config_type_error() -> None:
 
     with pytest.raises(ConfigTypeError, match="Server"):
         Config.from_dict({"port": 1, "extra": 2}).bind(Server)
+
+
+def test_explicit_secret_paths_and_redacted_copy() -> None:
+    config = Config.from_dict(
+        {"service": {"credential": "probe", "plain": [1]}, "list": ["hide", "show"]},
+        secret_keys=("service.credential", "list.0"),
+    )
+    redacted = config.redacted_dict()
+    assert redacted == {"service": {"credential": "******", "plain": [1]}, "list": ["******", "show"]}
+    redacted["service"]["plain"].append(2)
+    assert config.get("service.plain") == [1]
+    assert config.require("service.credential") == "probe"
+
+
+def test_list_accessor_is_deep_copy() -> None:
+    config = Config.from_dict({"nodes": [{"value": 1}]})
+    config.get_list("nodes")[0]["value"] = 2
+    assert config.get_int("nodes.0.value") == 1
+
+
+def test_required_keys_detect_missing_null_and_blank() -> None:
+    config = Config.from_dict({"blank": "  ", "null": None, "false": False, "zero": 0})
+    for key in ("blank", "null", "missing"):
+        with pytest.raises(MissingKeyError, match=key):
+            config.validate_required(key)
+    config.validate_required("false", "zero")
+
+
+def test_validation_tracebacks_do_not_expose_input_values() -> None:
+    import traceback
+
+    class Settings(BaseModel):
+        number: int
+
+    config = Config.from_dict({"number": "sensitive-probe"})
+    with pytest.raises(ConfigTypeError, match="Settings") as exc:
+        config.bind(Settings)
+    assert "sensitive-probe" not in "".join(traceback.format_exception(exc.value))
+    with pytest.raises(ConfigTypeError, match="number") as exc:
+        config.get_int("number")
+    assert "sensitive-probe" not in "".join(traceback.format_exception(exc.value))

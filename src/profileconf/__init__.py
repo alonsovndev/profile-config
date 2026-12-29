@@ -11,6 +11,7 @@ from profileconf.errors import (
     MissingVariableError,
     ProfileconfError,
     ProfileNotFoundError,
+    SecretSourceError,
 )
 from profileconf.loader import LoadOptions, load
 from profileconf.registry import configure, current, reset
@@ -31,6 +32,7 @@ __all__ = [
     "MissingVariableError",
     "ProfileNotFoundError",
     "ProfileconfError",
+    "SecretSourceError",
     "__version__",
     "configure",
     "current",

@@ -4,7 +4,7 @@ Lightweight, environment-aware configuration for Python. Define common settings 
 profile at startup, and inject environment-specific values without changing application code.
 
 - Shared YAML defaults and profile-specific overlays.
-- Environment variables, optional `.env`, and `${VAR:default}` placeholders.
+- Environment variables, optional `.env`, mounted secret files, and `${VAR:default}` placeholders.
 - Typed accessors and optional Pydantic v2 or dataclass binding.
 - Strict missing-variable errors; no environment mutation by default.
 
@@ -139,12 +139,13 @@ no direct property overrides are applied.
 | `a-${X}-b` | Embedded placeholder |
 | `$${VAR}` | Literal placeholder |
 
-Placeholder precedence: **process environment > .env > inline default**.
+Placeholder precedence: **process environment > mounted secret file > .env > inline default**.
 An explicitly empty variable counts as set. With `strict=False`, an unresolved whole-value
 placeholder becomes `None`; embedded unresolved placeholders become empty strings.
 
 Dotenv files are read without modifying `os.environ`. Set `export_env=True` only when
-another component needs those variables exported (existing variables are not overwritten).
+another component needs those variables exported (existing variables are not overwritten,
+and dotenv values shadowed by mounted secrets are not exported).
 Set `load_dotenv=False` to disable reading and exporting dotenv values entirely.
 Legacy `!ENV` tags remain supported.
 
@@ -171,8 +172,8 @@ it is not a general schema validator.
 Other accessors: `get`, `require`, `get_str`, `get_int`, `get_float`, `get_bool`,
 `get_list`, and `as_dict`. Keys use dotted paths (including list indexes).
 `require` raises for absent or null keys, not empty strings. `get_list` also splits
-comma-separated strings. `as_dict` returns raw resolved
-values, including secrets.
+comma-separated strings. `as_dict` returns raw resolved values, including secrets.
+Use `redacted_dict()` for diagnostics instead.
 
 ## Application lifecycle and tests
 
@@ -189,22 +190,85 @@ test_config = Config.from_dict({"database": {"host": "test-db"}}, profile="test"
 
 Use a gitignored local dotenv file or inject production credentials using your deployment
 platform. Do not commit real secrets or put production secret defaults in YAML. The library
-does not store, encrypt or rotate secrets. Required variables must be present; use application
-validation to reject empty secrets when required. The representation masks common secret key
-names, but raw getters, dictionaries, validation errors and bound models can contain sensitive
-values. Do not log them unconditionally.
+does not store, encrypt or rotate secrets.
+
+### Mounted secret files
+
+A production deployment can mount a trusted, read-only directory such as
+`/run/secrets`. A UTF-8 file named `DB_PASSWORD` supplies `${DB_PASSWORD}` in YAML
+without changing the application's configuration code.
+
+```python
+config = load(
+    LoadOptions(
+        config_dir="config",
+        profile="prod",
+        load_dotenv=False,
+        secrets_dir="/run/secrets",
+        required_keys=("database.host", "database.password"),
+    )
+)
+```
+
+A process environment value wins over a mounted file. Missing files fall back to dotenv
+(if enabled) or an inline default. Only effective placeholder names matching
+`[A-Za-z_][A-Za-z0-9_]*` are looked up; other files are not read. A configured directory
+must exist. Files must be regular UTF-8 files of at most 1 MiB, and symlinks must resolve
+inside the configured directory (including Kubernetes-style internal symlinks). One
+trailing LF or CRLF is removed; other whitespace and literal placeholder text are preserved.
+Mounted values are never exported to the process environment.
+
+### Fail-fast validation
+
+`required_keys` rejects absent, null and blank strings before returning configuration
+or exporting dotenv values. False and zero are valid. Call
+`config.validate_required("database.password")` for the same check after loading.
+The existing `require()` method still only checks missing or null values.
+
+For application-specific constraints, bind a Pydantic model during startup:
+
+```python
+from pydantic import BaseModel, Field, SecretStr
+
+
+class DatabaseSettings(BaseModel):
+    host: str
+    port: int = Field(ge=1, le=65535)
+    password: SecretStr
+
+
+database = config.bind(DatabaseSettings, prefix="database")
+```
+
+Model validation failures are reported using `ConfigTypeError` without including
+the original input or validation error text. Use typed model fields and explicit
+application validators for additional constraints.
+
+### Diagnostics
+
+`repr(config)` and `config.redacted_dict()` mask interpolated values (including
+defaults and embedded substitutions), common secret-like keys, and any explicit
+dotted paths passed in `LoadOptions(secret_keys=("service.credential",))` or
+`Config.from_dict(..., secret_keys=...)`. Non-sensitive literal configuration remains
+visible. YAML parse diagnostics omit source content; conversion errors omit values.
+
+Redaction is defense in depth, not a secret manager: literal sensitive values under
+unrecognized keys should be explicitly marked. Raw getters, `as_dict()`, bound
+models and arbitrary custom application exceptions can expose sensitive data; do
+not log raw values or tracebacks with local variables.
 
 ## Errors
 
 All library-defined errors derive from `ProfileconfError`:
 `ProfileNotFoundError`, `MissingVariableError`, `MissingKeyError`,
-`ConfigTypeError`, and `ConfigParseError`.
+`ConfigTypeError`, `ConfigParseError`, and `SecretSourceError`.
 
 ## Migrating from manual configuration
 
 Existing complete profile files continue to work. To retain profile-only behavior even when
 a config.yml exists, set `base_filename=None`. The package name and public loading API are
-unchanged. Legacy `pyaml_env` users can retain `!ENV` placeholders but should use typed
+unchanged. In 0.3.0, Pydantic validation failures become `ConfigTypeError` and
+configuration representations mask all interpolated values. Legacy `pyaml_env` users can retain `!ENV` placeholders but should use typed
 getters instead of legacy type tags and handle missing variables explicitly instead of
 relying on sentinel strings.
 
