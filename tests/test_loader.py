@@ -330,3 +330,29 @@ def test_explicit_environment_rejects_ambient_dotenv_or_export(
 ) -> None:
     with pytest.raises(ValueError, match="explicit environ"):
         load(options(config_dir, load_dotenv=load_dotenv, export_env=export_env), environ={})
+
+
+@pytest.mark.parametrize("contents", ["", "null", "~", "# comment only"])
+def test_opt_in_rejects_empty_or_null_yaml(config_dir: Path, contents: str) -> None:
+    write(config_dir, "config_dev.yml", contents)
+    assert load(options(config_dir)).as_dict() == {}
+    with pytest.raises(ConfigParseError, match="empty or null document"):
+        load(options(config_dir, allow_empty_yaml=False))
+
+
+def test_strict_mapping_option_allows_explicit_empty_mapping(config_dir: Path) -> None:
+    write(config_dir, "config_dev.yml", "{}")
+    assert load(options(config_dir, allow_empty_yaml=False)).as_dict() == {}
+
+
+def test_strict_mapping_option_rejects_null_base(config_dir: Path) -> None:
+    write(config_dir, "config.yml", "null")
+    write(config_dir, "config_dev.yml", "ok: true")
+    with pytest.raises(ConfigParseError, match=r"config\.yml.*empty or null"):
+        load(options(config_dir, allow_empty_yaml=False))
+
+
+def test_malformed_placeholder_in_effective_config_fails(config_dir: Path) -> None:
+    write(config_dir, "config_dev.yml", "app:\n  name: !ENV ${BROKEN")
+    with pytest.raises(ConfigParseError, match=r"app\.name"):
+        load(options(config_dir))
