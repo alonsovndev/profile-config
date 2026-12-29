@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -62,6 +63,13 @@ jobs:
             "$venv_dir/bin/python" -I tests/smoke_install.py
             rm -rf "$venv_dir"
           done
+
+      - name: Upload verified distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-dist
+          path: dist/
+          if-no-files-found: error
 
   examples:
     runs-on: ubuntu-latest
