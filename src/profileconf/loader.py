@@ -72,13 +72,19 @@ def _construct_env_scalar(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> str
 _ConfigLoader.add_constructor("!ENV", _construct_env_scalar)
 
 
-def load(options: LoadOptions | None = None) -> Config:
-    """Resolve the profile, merge YAML, apply overrides and resolve placeholders."""
+def load(options: LoadOptions | None = None, *, environ: Mapping[str, str] | None = None) -> Config:
+    """Resolve the profile, merge YAML, apply overrides and resolve placeholders.
+
+    An explicit environment replaces the process environment entirely. Disable dotenv
+    loading and exporting when providing a mapping to keep the load isolated.
+    """
     options = options or LoadOptions()
+    if environ is not None and (options.load_dotenv or options.export_env):
+        raise ValueError("An explicit environ requires load_dotenv=False and export_env=False")
     config_dir = Path(options.config_dir) if options.config_dir is not None else Path.cwd()
     env_file = Path(options.env_file) if options.env_file is not None else Path.cwd() / ".env"
 
-    process_variables = dict(os.environ)
+    process_variables = dict(os.environ if environ is None else environ)
     dotenv_variables = _read_dotenv(env_file) if options.load_dotenv else {}
     profile = _resolve_profile(options, dotenv_variables, process_variables)
     config_path = _config_path(config_dir, profile, options.filename_template)

@@ -10,15 +10,30 @@ profile at startup, and inject environment-specific values without changing appl
 
 ## Install
 
-Python 3.10+. Not yet published to PyPI.
+Python 3.10+. ProfileConf is initially distributed through
+[GitHub Releases](https://github.com/alonsovndev/profile-config/releases),
+not PyPI. The distribution and import name is `profileconf`.
+
+After the planned `v0.4.0` pre-release is available, install the verified wheel
+directly (recommended):
 
 ```bash
-pip install git+https://github.com/alonsovndev/profile-config.git
-# Optional Pydantic support (from a checkout):
-pip install -e ".[pydantic]"
+python -m pip install "https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl"
+# Optional Pydantic support:
+python -m pip install "profileconf[pydantic] @ https://github.com/alonsovndev/profile-config/releases/download/v0.4.0/profileconf-0.4.0-py3-none-any.whl"
 ```
 
-Once published, the distribution name will be `profileconf`.
+Alternatively, install from the version tag (requires Git), or from main for
+development before the first release:
+
+```bash
+python -m pip install git+https://github.com/alonsovndev/profile-config.git@v0.4.0
+python -m pip install git+https://github.com/alonsovndev/profile-config.git@main
+```
+
+See the [release guide](docs/releasing.md) for checksums and versioned dependency
+examples. Do not install by bare distribution name from PyPI while this project
+is unpublished there.
 
 ## Quick start
 
@@ -185,6 +200,22 @@ from profileconf import Config
 
 test_config = Config.from_dict({"database": {"host": "test-db"}}, profile="test")
 ```
+
+### Isolated environment injection
+
+Pass a mapping to replace the process environment when testing or integrating with
+an application-owned secret provider. Explicit mappings require dotenv loading and
+exporting to be disabled, so ambient variables cannot affect the result.
+
+```python
+config = load(
+    LoadOptions(config_dir="config", load_dotenv=False),
+    environ={"APP_ENV": "prod", "DB_HOST": "database", "DB_PASSWORD": "example-only"},
+)
+```
+
+The mapping is copied, never modified or exported. Mounted secrets and inline
+defaults still work, as do opt-in direct property overrides.
 
 ## Secret handling
 
